@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amar Voice Clone</title>
+<style>
+:root{--bg:#eef4f6;--card:#fff;--ink:#10262e;--line:#b8ccd3;--go:#0b6e80;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b21;--card:#14272f;--ink:#e3eff2;--line:#34515c;--go:#5cc6d6;--on:#06232a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hind Siliguri",system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1.25rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0}
+h1{margin:.5rem 0}h2{font-size:1.1rem;margin:0}
+label{display:block;margin-top:.75rem}
+input,textarea,select,button{width:100%;font:inherit;padding:.6rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input[type=checkbox]{width:auto}
+button{background:var(--go);color:var(--on);border:0;margin-top:1rem;font-weight:600}
+button:disabled{opacity:.5}
+audio{width:100%;margin-top:1rem}
+#msg{position:sticky;bottom:0;background:var(--bg);padding:.5rem 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Amar Voice Clone</h1>
+<section>
+<h2>Connection</h2>
+<label>Worker URL <input id="url" type="url" placeholder="https://name.account.workers.dev"></label>
+<label>Site password <input id="pass" type="password"></label>
+</section>
+<section>
+<h2>1. Voice clone korun</h2>
+<label>Voice-er nam <input id="name" value="My voice"></label>
+<label>Porishkar audio (10 sec ba beshi) <input id="file" type="file" accept="audio/*"></label>
+<label><input id="ok" type="checkbox"> Eta amar nijer voice, ba malik-er onumoti ache</label>
+<button id="clone">Clone voice</button>
+<label>Voice ID <input id="vid" placeholder="clone korle ekhane asbe"></label>
+</section>
+<section>
+<h2>2. Cloned voice-e kotha banan</h2>
+<label>Lekha <textarea id="text" rows="4"></textarea></label>
+<label>Model <select id="model"><option value="s3-pro-free">s3-pro-free (free tier)</option><option value="s3-pro">s3-pro</option></select></label>
+<button id="speak">Audio banan</button>
+<audio id="player" controls hidden></audio>
+<a id="dl" download="voice.mp3" hidden>MP3 download</a>
+</section>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+try{$('url').value=localStorage.url||'';$('vid').value=localStorage.vid||''}catch(e){}
+const save=(k,v)=>{try{localStorage[k]=v}catch(e){}};
+async function call(path,opt){
+  const base=$('url').value.trim().replace(/\/+$/,'');
+  if(!base)throw new Error('Age Worker URL din');
+  save('url',base);
+  opt.headers={...opt.headers,'x-pass':$('pass').value};
+  const r=await fetch(base+path,opt);
+  if(!r.ok)throw new Error(r.status+': '+await r.text());
+  return r;
+}
+async function run(btn,fn){
+  btn.disabled=true;$('msg').textContent='Kaj cholche…';
+  try{await fn();$('msg').textContent='Hoye geche'}
+  catch(e){$('msg').textContent='Somossa: '+e.message}
+  btn.disabled=false;
+}
+$('clone').onclick=()=>run($('clone'),async()=>{
+  const f=$('file').files[0];
+  if(!f)throw new Error('Audio file din');
+  if(!$('ok').checked)throw new Error('Onumoti box-e tik din');
+  const d=new FormData();
+  d.append('type','tts');d.append('title',$('name').value||'My voice');
+  d.append('train_mode','fast');d.append('visibility','private');
+  d.append('voices',f);
+  const j=await(await call('/model',{method:'POST',body:d})).json();
+  $('vid').value=j._id;save('vid',j._id);
+});
+$('speak').onclick=()=>run($('speak'),async()=>{
+  const id=$('vid').value.trim(),text=$('text').value.trim();
+  if(!id||!text)throw new Error('Voice ID ar lekha duitai lagbe');
+  const r=await call('/v1/tts',{method:'POST',headers:{'content-type':'application/json',model:$('model').value},body:JSON.stringify({text,reference_id:id,format:'mp3'})});
+  const u=URL.createObjectURL(await r.blob());
+  $('player').src=$('dl').href=u;$('player').hidden=$('dl').hidden=false;
+});
+</script>
+</body>
+</html>
